@@ -13,6 +13,7 @@ Features:
 - Duplicate watched-episode handling.
 - Byte-preserving MAL XML updates.
 - Automatically set update_on_import=1 for changed entries.
+- Verified exact movie episode mappings.
 - Separate output XML.
 - CSV report.
 - Detailed debugging.
@@ -245,6 +246,14 @@ def read_mal_xml(path):
                     "series_episodes",
                 )
             ),
+
+            # NEW: Required to safely identify
+            # one-episode movie entries.
+            "type": extract_field(
+                block,
+                "series_type",
+            ),
+
             "start": extract_field(
                 block,
                 "my_start_date",
@@ -301,21 +310,13 @@ def replace_xml_date(block, tag, new_date):
 
 
 # ============================================================
-# NEW: MAL IMPORT UPDATE FLAG
+# MAL IMPORT UPDATE FLAG
 # ============================================================
 
 def set_update_on_import(block):
     """
     Set update_on_import to 1 without
     reserializing the anime XML block.
-
-    Existing flag:
-        <update_on_import>0</update_on_import>
-
-    Becomes:
-        <update_on_import>1</update_on_import>
-
-    If missing, insert before </anime>.
 
     Preserve unrelated XML bytes,
     line endings and indentation.
@@ -335,7 +336,6 @@ def set_update_on_import(block):
             "Duplicate update_on_import tags."
         )
 
-    # Existing tag.
     if matches:
         match = matches[0]
 
@@ -347,7 +347,6 @@ def set_update_on_import(block):
             + block[match.end():]
         )
 
-    # Missing tag.
     closing = re.search(
         rb"</anime\s*>$",
         block,
@@ -364,7 +363,6 @@ def set_update_on_import(block):
         b"</update_on_import>"
     )
 
-    # Detect original line endings.
     if b"\r\n" in block:
         newline = b"\r\n"
     elif b"\n" in block:
@@ -374,7 +372,6 @@ def set_update_on_import(block):
     else:
         newline = None
 
-    # Compact XML.
     if newline is None:
         return (
             block[:closing.start()]
@@ -382,7 +379,6 @@ def set_update_on_import(block):
             + block[closing.start():]
         )
 
-    # Existing indentation before </anime>.
     closing_line = re.search(
         rb"(?:\r\n|\n|\r)([ \t]*)$",
         block[:closing.start()],
@@ -394,7 +390,6 @@ def set_update_on_import(block):
         else b""
     )
 
-    # Determine indentation of child tags.
     child_lines = list(
         re.finditer(
             rb"(?:\r\n|\n|\r)"
@@ -412,8 +407,6 @@ def set_update_on_import(block):
             closing_indent + b"  "
         )
 
-    # Existing closing indentation already
-    # precedes the insertion point.
     if child_indent.startswith(
         closing_indent
     ):
@@ -473,9 +466,6 @@ def apply_xml_updates(data, blocks, updates):
                 new_date,
             )
 
-        # NEW:
-        # Only blocks with actual date changes
-        # are present in updates.
         block = set_update_on_import(
             block
         )
@@ -617,8 +607,7 @@ def read_anidb_xml(path):
             ] += 1
 
             # Retain earliest watched date
-            # when several files represent
-            # the same episode.
+            # for duplicate file records.
             if (
                 watched_date
                 < watched[key]["date"]
@@ -1410,6 +1399,91 @@ def calculate_dates(show, records):
 
 
 # ============================================================
+# NEW: VERIFIED EXACT MOVIE MAPPINGS
+# ============================================================
+
+VERIFIED_MOVIE_EPISODES = {
+    # Hotaru no Haka
+    #
+    # MAL:   578
+    # AniDB: 332
+    #
+    # The broad Animap mapping expands to
+    # regular episodes 1-3, but the movie
+    # itself is exact AniDB episode 4064.
+    #
+    # Supplied watched date: 31.03.2004
+    578: {
+        "anidb_id": 332,
+        "episode_id": 4064,
+    },
+}
+
+
+def verified_movie_mapping(
+    mal_id,
+    shows,
+    direct,
+):
+    """
+    Return a known exact movie mapping.
+
+    Safeguards:
+    - The MAL ID must be listed explicitly.
+    - The MAL entry must be a movie.
+    - The MAL entry must contain one episode.
+    - Animap must associate it uniquely
+      with the expected AniDB anime.
+    - The exact AniDB episode ID must be
+      selected by the normal episode logic.
+
+    This mapping is intentionally narrow.
+    It does not infer episode identities
+    from titles or release dates.
+    """
+
+    known = VERIFIED_MOVIE_EPISODES.get(
+        mal_id
+    )
+
+    if known is None:
+        return None
+
+    show = shows[mal_id]
+
+    if (
+        show.get("type", "").strip().lower()
+        != "movie"
+    ):
+        return None
+
+    if show["episodes"] != 1:
+        return None
+
+    aid = known["anidb_id"]
+
+    associated_aids = direct.get(
+        mal_id, set()
+    )
+
+    # Require the expected unique AniDB
+    # association rather than guessing.
+    if associated_aids != {aid}:
+        return None
+
+    return [
+        {
+            "anidb_id": aid,
+            "kind": "regular",
+            "start": None,
+            "end": None,
+            "episode_id": known["episode_id"],
+            "combined": False,
+        }
+    ]
+
+
+# ============================================================
 # MAPPING ATTEMPTS
 # ============================================================
 
@@ -1427,6 +1501,8 @@ def build_mapping_attempts(
 
     An invalid explicit mapping does not
     prevent later candidates from being tried.
+
+    Manual overrides remain authoritative.
     """
 
     attempts = []
@@ -1440,7 +1516,28 @@ def build_mapping_attempts(
             )
         ]
 
+    # --------------------------------------------------------
+    # Attempt 0: Verified exact movie episode.
+    # --------------------------------------------------------
+
+    verified = verified_movie_mapping(
+        mal_id,
+        shows,
+        direct,
+    )
+
+    if verified:
+        attempts.append(
+            (
+                "verified_movie_episode",
+                verified,
+            )
+        )
+
+    # --------------------------------------------------------
     # Attempt 1: Explicit Animap mapping.
+    # --------------------------------------------------------
+
     if explicit.get(mal_id):
         attempts.append(
             (
@@ -1449,7 +1546,10 @@ def build_mapping_attempts(
             )
         )
 
+    # --------------------------------------------------------
     # Attempt 2: Unique standalone special.
+    # --------------------------------------------------------
+
     if infer_specials:
         inferred = infer_special_mapping(
             mal_id,
@@ -1466,7 +1566,10 @@ def build_mapping_attempts(
                 )
             )
 
+    # --------------------------------------------------------
     # Attempt 3: Direct regular mapping.
+    # --------------------------------------------------------
+
     aids = direct.get(
         mal_id, set()
     )
@@ -1883,6 +1986,11 @@ def main():
         f"{len(overrides)}"
     )
 
+    print(
+        f"  Verified movie mappings:    "
+        f"{len(VERIFIED_MOVIE_EPISODES)}"
+    )
+
     # ========================================================
     # TARGET MAL ENTRIES
     # ========================================================
@@ -2014,6 +2122,11 @@ def main():
             )
 
             print(
+                f"  MAL type: "
+                f"{show['type']}"
+            )
+
+            print(
                 f"  MAL episodes: "
                 f"{show['episodes']}"
             )
@@ -2076,6 +2189,7 @@ def main():
 
             if args.debug:
                 print()
+
                 print(
                     f"  Attempt: {source}"
                 )
@@ -2363,7 +2477,7 @@ def main():
             updates
         )
 
-        # NEW: Every written block with date
+        # Every written block with date
         # changes receives update_on_import=1.
         summary["update_on_import_flags"] = len(
             updates
