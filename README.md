@@ -12,6 +12,7 @@ The way it works is that it checks the watch date of the first episode in a seri
 I hope someone finds use in this script and perhaps even improves upon it. You don't need to credit me as I'm just sharing this in case someone might want to use it.
 
 **Short instruction:**
+
 Step #1: Export MAL https://myanimelist.net/panel.php?go=export
 
 Step #2: Export AniDB: https://anidb.net/user/export (**Use xml-cdb format**)
