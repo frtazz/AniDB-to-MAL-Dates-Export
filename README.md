@@ -11,8 +11,14 @@ The way it works is that it checks the watch date of the first episode in a seri
 
 I hope someone finds use in this script and perhaps even improves upon it. You don't need to credit me as I'm just sharing this in case someone might want to use it.
 
-
-
+**Short instruction:**
+Step #1: Export MAL https://myanimelist.net/panel.php?go=export
+Step #2: Export AniDB: https://anidb.net/user/export (**Use xml-cdb format**)
+Step #3: Unpack the exports and rename the AniDB export to anidb.xml and the Myanimelist export to mal.xml
+Step #4: Place them in a single folder together with animap_date_sync.py
+Step #5: Install Python (https://www.python.org/downloads/) Download the standalone installer and add Python to PATH during installation.,
+Step #6: Open Powershell and cd "FOLDER_LOCATION_HERE" (example: cd C:\Anime) replace with location that contains the files
+Step #7: Follow the instructions in the Basic usage section below.
 #####################################################################################
 
 
