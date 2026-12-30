@@ -65,23 +65,29 @@ Features
 **Basic usage**
 
 **Preview changes without generating the XML:**
+
 python animap_date_sync.py mal.xml anidb.xml --infer-specials
 
 
 **Generate an updated XML file:**
+
 python animap_date_sync.py mal.xml anidb.xml --infer-specials --apply
 
 
 **Test a specific MAL entry with detailed debugging:**
+
 python animap_date_sync.py mal.xml anidb.xml --mal-id 49235 --infer-specials --debug
 
 
 **Overwrite existing start and finish dates:**
+
 python animap_date_sync.py mal.xml anidb.xml --infer-specials --overwrite --apply
+
 **WARNING: Only use this if you want to overwrite the Myanimelist start and end dates with the data from AniDb.**
 
 
 **Refresh the Animap database:**
+
 python animap_date_sync.py mal.xml anidb.xml --refresh-animap --infer-specials
 
 
