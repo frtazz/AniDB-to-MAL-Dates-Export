@@ -108,7 +108,7 @@ Limitations
 - Missing or invalid AniDB viewing dates cannot be synchronized.
 - The script does not directly modify an online MAL or AniDB account.
 - Updated XML should be reviewed before importing.
-- 
+  
 **Data sources**
 - Animap — Cross-database anime mapping. - https://github.com/cplieger/animap
 - AniDB — Episode-level anime viewing information. - https://anidb.net/
